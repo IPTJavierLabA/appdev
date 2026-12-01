@@ -8,10 +8,18 @@ import {
   Revenue,
 } from './definitions';
 import { formatCurrency } from './utils';
+import { customers, invoices, revenue } from './placeholder-data';
 
-const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
+const connectionString = process.env.POSTGRES_URL;
+const sql = connectionString
+  ? postgres(connectionString, { ssl: 'require' })
+  : null;
 
 export async function fetchRevenue() {
+  if (!sql) {
+    return revenue;
+  }
+
   try {
     // Artificially delay a response for demo purposes.
     // Don't do this in production :)
@@ -31,6 +39,25 @@ export async function fetchRevenue() {
 }
 
 export async function fetchLatestInvoices() {
+  if (!sql) {
+    return [...invoices]
+      .sort((first, second) => second.date.localeCompare(first.date))
+      .slice(0, 5)
+      .map((invoice) => {
+        const customer = customers.find(
+          (item) => item.id === invoice.customer_id,
+        );
+
+        return {
+          id: `${invoice.customer_id}-${invoice.date}`,
+          name: customer?.name ?? 'Customer',
+          email: customer?.email ?? '',
+          image_url: customer?.image_url ?? '/customers/evil-rabbit.png',
+          amount: formatCurrency(invoice.amount),
+        };
+      });
+  }
+
   try {
     const data = await sql<LatestInvoiceRaw[]>`
       SELECT invoices.amount, customers.name, customers.image_url, customers.email, invoices.id
@@ -51,6 +78,22 @@ export async function fetchLatestInvoices() {
 }
 
 export async function fetchCardData() {
+  if (!sql) {
+    const totalPaidInvoices = invoices
+      .filter((invoice) => invoice.status === 'paid')
+      .reduce((total, invoice) => total + invoice.amount, 0);
+    const totalPendingInvoices = invoices
+      .filter((invoice) => invoice.status === 'pending')
+      .reduce((total, invoice) => total + invoice.amount, 0);
+
+    return {
+      numberOfCustomers: customers.length,
+      numberOfInvoices: invoices.length,
+      totalPaidInvoices: formatCurrency(totalPaidInvoices),
+      totalPendingInvoices: formatCurrency(totalPendingInvoices),
+    };
+  }
+
   try {
     // You can probably combine these into a single SQL query
     // However, we are intentionally splitting them to demonstrate
@@ -86,16 +129,67 @@ export async function fetchCardData() {
 }
 
 const ITEMS_PER_PAGE = 6;
+
+function getPlaceholderFilteredInvoices(query: string): InvoicesTable[] {
+  const normalizedQuery = query.toLocaleLowerCase();
+  const filteredInvoices: InvoicesTable[] = [];
+
+  for (const invoice of invoices) {
+    const customer = customers.find((item) => item.id === invoice.customer_id);
+
+    if (
+      !customer ||
+      (invoice.status !== 'pending' && invoice.status !== 'paid')
+    ) {
+      continue;
+    }
+
+    filteredInvoices.push({
+      id: `${invoice.customer_id}-${invoice.date}`,
+      customer_id: invoice.customer_id,
+      name: customer.name,
+      email: customer.email,
+      image_url: customer.image_url,
+      date: invoice.date,
+      amount: invoice.amount,
+      status: invoice.status,
+    });
+  }
+
+  return filteredInvoices
+    .filter((invoice) =>
+      [
+        invoice.name,
+        invoice.email,
+        invoice.amount,
+        invoice.date,
+        invoice.status,
+      ].some((value) =>
+        value.toString().toLocaleLowerCase().includes(normalizedQuery),
+      ),
+    )
+    .sort((first, second) => second.date.localeCompare(first.date));
+}
+
 export async function fetchFilteredInvoices(
   query: string,
   currentPage: number,
 ) {
+  if (!sql) {
+    const offset = (currentPage - 1) * ITEMS_PER_PAGE;
+    return getPlaceholderFilteredInvoices(query).slice(
+      offset,
+      offset + ITEMS_PER_PAGE,
+    );
+  }
+
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
 
   try {
     const invoices = await sql<InvoicesTable[]>`
       SELECT
         invoices.id,
+        invoices.customer_id,
         invoices.amount,
         invoices.date,
         invoices.status,
@@ -122,6 +216,12 @@ export async function fetchFilteredInvoices(
 }
 
 export async function fetchInvoicesPages(query: string) {
+  if (!sql) {
+    return Math.ceil(
+      getPlaceholderFilteredInvoices(query).length / ITEMS_PER_PAGE,
+    );
+  }
+
   try {
     const data = await sql`SELECT COUNT(*)
     FROM invoices
@@ -142,7 +242,35 @@ export async function fetchInvoicesPages(query: string) {
   }
 }
 
-export async function fetchInvoiceById(id: string) {
+export async function fetchInvoiceById(
+  id: string,
+): Promise<InvoiceForm | undefined> {
+  if (!sql) {
+    const invoice = invoices.find(
+      (item) => `${item.customer_id}-${item.date}` === id,
+    );
+    const customer = invoice
+      ? customers.find((item) => item.id === invoice.customer_id)
+      : undefined;
+
+    if (!invoice || !customer) {
+      return undefined;
+    }
+
+    if (invoice.status !== 'pending' && invoice.status !== 'paid') {
+      return undefined;
+    }
+
+    const status: InvoiceForm['status'] = invoice.status;
+
+    return {
+      id,
+      customer_id: invoice.customer_id,
+      amount: invoice.amount / 100,
+      status,
+    };
+  }
+
   try {
     const data = await sql<InvoiceForm[]>`
       SELECT
@@ -168,6 +296,12 @@ export async function fetchInvoiceById(id: string) {
 }
 
 export async function fetchCustomers() {
+  if (!sql) {
+    return customers
+      .map(({ id, name }) => ({ id, name }))
+      .sort((first, second) => first.name.localeCompare(second.name));
+  }
+
   try {
     const customers = await sql<CustomerField[]>`
       SELECT
@@ -185,6 +319,10 @@ export async function fetchCustomers() {
 }
 
 export async function fetchFilteredCustomers(query: string) {
+  if (!sql) {
+    throw new Error('PostgreSQL is not configured.');
+  }
+
   try {
     const data = await sql<CustomersTableType[]>`
 		SELECT
