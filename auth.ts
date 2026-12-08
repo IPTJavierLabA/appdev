@@ -5,10 +5,13 @@ import postgres from 'postgres';
 import { z } from 'zod';
 import { authConfig } from './auth.config';
 import type { User } from '@/app/lib/definitions';
+import { users as placeholderUsers } from '@/app/lib/placeholder-data';
 
 const connectionString = process.env.POSTGRES_URL;
 const sql = connectionString
-  ? postgres(connectionString, { ssl: 'require' })
+  ? postgres(connectionString, {
+      ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? false : 'require',
+    })
   : null;
 
 async function getUser(email: string): Promise<User | undefined> {
@@ -31,7 +34,7 @@ async function getUser(email: string): Promise<User | undefined> {
   }
 }
 
-export const { auth, signIn, signOut } = NextAuth({
+export const { auth, signIn, signOut, handlers } = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
@@ -48,6 +51,27 @@ export const { auth, signIn, signOut } = NextAuth({
         }
 
         const { email, password } = parsedCredentials.data;
+
+        if (!sql) {
+          if (process.env.NODE_ENV === 'production') {
+            throw new Error('PostgreSQL is not configured.');
+          }
+
+          const demoUser = placeholderUsers.find(
+            (user) => user.email === email && user.password === password,
+          );
+
+          if (!demoUser) {
+            return null;
+          }
+
+          return {
+            id: demoUser.id,
+            name: demoUser.name,
+            email: demoUser.email,
+          };
+        }
+
         const user = await getUser(email);
 
         if (!user || !(await bcrypt.compare(password, user.password))) {

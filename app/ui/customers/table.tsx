@@ -1,12 +1,9 @@
 import Image from 'next/image';
 import { lusitana } from '@/app/ui/fonts';
 import Search from '@/app/ui/search';
-import {
-  CustomersTableType,
-  FormattedCustomersTable,
-} from '@/app/lib/definitions';
+import { FormattedCustomersTable } from '@/app/lib/definitions';
 
-export default async function CustomersTable({
+export default function CustomersTable({
   customers,
 }: {
   customers: FormattedCustomersTable[];
@@ -17,7 +14,16 @@ export default async function CustomersTable({
         Customers
       </h1>
       <Search placeholder="Search customers..." />
-      <div className="mt-6 flow-root">
+      {customers.length === 0 && (
+        <div className="mt-6 rounded-md border border-gray-200 bg-white px-6 py-12 text-center">
+          <p className="font-medium text-gray-900">No customers found</p>
+          <p className="mt-2 text-sm text-gray-500">
+            Try a different name or email address.
+          </p>
+        </div>
+      )}
+      {customers.length > 0 && (
+        <div className="mt-6 flow-root">
         <div className="overflow-x-auto">
           <div className="inline-block min-w-full align-middle">
             <div className="overflow-hidden rounded-md bg-gray-50 p-2 md:pt-0">
@@ -117,7 +123,8 @@ export default async function CustomersTable({
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

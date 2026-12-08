@@ -4,7 +4,9 @@ import { customers, invoices, revenue, users } from '../lib/placeholder-data';
 
 const connectionString = process.env.POSTGRES_URL;
 const sql = connectionString
-  ? postgres(connectionString, { ssl: 'require' })
+  ? postgres(connectionString, {
+      ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? false : 'require',
+    })
   : null;
 
 export async function GET() {

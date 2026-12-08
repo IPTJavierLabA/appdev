@@ -9,7 +9,9 @@ import { z } from 'zod';
 
 const connectionString = process.env.POSTGRES_URL;
 const sql = connectionString
-  ? postgres(connectionString, { ssl: 'require' })
+  ? postgres(connectionString, {
+      ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? false : 'require',
+    })
   : null;
 
 const InvoiceSchema = z.object({

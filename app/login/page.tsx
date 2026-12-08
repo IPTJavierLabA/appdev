@@ -1,11 +1,6 @@
-import { Suspense } from 'react';
-import type { Metadata } from 'next';
 import AcmeLogo from '@/app/ui/acme-logo';
 import LoginForm from '@/app/ui/login-form';
-
-export const metadata: Metadata = {
-  title: 'Login',
-};
+import { Suspense } from 'react';
 
 export default function LoginPage() {
   return (
@@ -16,7 +11,7 @@ export default function LoginPage() {
             <AcmeLogo />
           </div>
         </div>
-        <Suspense>
+        <Suspense fallback={<div className="h-64 rounded-lg bg-gray-50" />}>
           <LoginForm />
         </Suspense>
       </div>

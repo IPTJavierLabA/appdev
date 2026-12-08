@@ -12,7 +12,9 @@ import { customers, invoices, revenue } from './placeholder-data';
 
 const connectionString = process.env.POSTGRES_URL;
 const sql = connectionString
-  ? postgres(connectionString, { ssl: 'require' })
+  ? postgres(connectionString, {
+      ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? false : 'require',
+    })
   : null;
 
 export async function fetchRevenue() {
@@ -320,7 +322,36 @@ export async function fetchCustomers() {
 
 export async function fetchFilteredCustomers(query: string) {
   if (!sql) {
-    throw new Error('PostgreSQL is not configured.');
+    const normalizedQuery = query.toLocaleLowerCase();
+
+    return customers
+      .filter(
+        (customer) =>
+          customer.name.toLocaleLowerCase().includes(normalizedQuery) ||
+          customer.email.toLocaleLowerCase().includes(normalizedQuery),
+      )
+      .map((customer) => {
+        const customerInvoices = invoices.filter(
+          (invoice) => invoice.customer_id === customer.id,
+        );
+        const totalPending = customerInvoices
+          .filter((invoice) => invoice.status === 'pending')
+          .reduce((total, invoice) => total + invoice.amount, 0);
+        const totalPaid = customerInvoices
+          .filter((invoice) => invoice.status === 'paid')
+          .reduce((total, invoice) => total + invoice.amount, 0);
+
+        return {
+          id: customer.id,
+          name: customer.name,
+          email: customer.email,
+          image_url: customer.image_url,
+          total_invoices: customerInvoices.length,
+          total_pending: formatCurrency(totalPending),
+          total_paid: formatCurrency(totalPaid),
+        };
+      })
+      .sort((first, second) => first.name.localeCompare(second.name));
   }
 
   try {

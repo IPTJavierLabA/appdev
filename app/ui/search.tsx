@@ -11,7 +11,9 @@ export default function Search({ placeholder }: { placeholder: string }) {
 
   const handleSearch = useDebouncedCallback((term: string) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set('page', '1');
+    if (params.has('page')) {
+      params.set('page', '1');
+    }
 
     if (term) {
       params.set('query', term);
