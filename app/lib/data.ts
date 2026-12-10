@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import {
+  CustomerForm,
   CustomerField,
   CustomersTableType,
   InvoiceForm,
@@ -383,5 +384,26 @@ export async function fetchFilteredCustomers(query: string) {
   } catch (err) {
     console.error('Database Error:', err);
     throw new Error('Failed to fetch customer table.');
+  }
+}
+
+export async function fetchCustomerById(
+  id: string,
+): Promise<CustomerForm | undefined> {
+  if (!sql) {
+    return customers.find((customer) => customer.id === id);
+  }
+
+  try {
+    const data = await sql<CustomerForm[]>`
+      SELECT id, name, email, image_url
+      FROM customers
+      WHERE id = ${id}
+    `;
+
+    return data[0];
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch customer.');
   }
 }

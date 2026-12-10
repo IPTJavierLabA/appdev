@@ -39,6 +39,9 @@ export type State = {
     customerId?: string[];
     amount?: string[];
     status?: string[];
+    name?: string[];
+    email?: string[];
+    image_url?: string[];
   };
   message?: string | null;
 };
@@ -202,5 +205,161 @@ export async function deleteInvoice(
   }
 
   revalidateInvoicePages();
+  return { message: '' };
+}
+
+const CustomerSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Please enter a customer name.')
+    .max(255, 'Name must be 255 characters or less.'),
+  email: z
+    .string()
+    .trim()
+    .email('Please enter a valid email address.')
+    .max(255, 'Email must be 255 characters or less.'),
+  image_url: z
+    .string()
+    .trim()
+    .min(1, 'Please enter an image URL.')
+    .max(255, 'Image URL must be 255 characters or less.'),
+});
+
+const CustomerIdSchema = z.string().uuid();
+
+function revalidateCustomerPages() {
+  revalidatePath('/dashboard/customers');
+  revalidatePath('/dashboard/invoices');
+  revalidatePath('/dashboard');
+}
+
+export async function createCustomer(
+  _previousState: State,
+  formData: FormData,
+): Promise<State> {
+  const parsedData = CustomerSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    image_url: formData.get('image_url'),
+  });
+
+  if (!parsedData.success) {
+    return {
+      errors: parsedData.error.flatten().fieldErrors,
+      message: 'Missing Fields. Failed to Create Customer.',
+    };
+  }
+
+  if (!sql) {
+    return { message: 'PostgreSQL is not configured.' };
+  }
+
+  const { name, email, image_url } = parsedData.data;
+  try {
+    const existing = await sql`
+      SELECT id FROM customers WHERE email = ${email} LIMIT 1
+    `;
+    if (existing.length > 0) {
+      return { message: 'A customer with this email already exists.' };
+    }
+
+    const created = await sql`
+      INSERT INTO customers (name, email, image_url)
+      VALUES (${name}, ${email}, ${image_url})
+      RETURNING id
+    `;
+    if (created.length === 0) {
+      return { message: 'The customer could not be created.' };
+    }
+  } catch (error) {
+    console.error('Database Error:', error);
+    return { message: 'Database Error: Failed to create customer.' };
+  }
+
+  revalidateCustomerPages();
+  redirect('/dashboard/customers');
+}
+
+export async function updateCustomer(
+  id: string,
+  _previousState: State,
+  formData: FormData,
+): Promise<State> {
+  const parsedData = CustomerSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    image_url: formData.get('image_url'),
+  });
+
+  if (!parsedData.success) {
+    return {
+      errors: parsedData.error.flatten().fieldErrors,
+      message: 'Missing Fields. Failed to Update Customer.',
+    };
+  }
+
+  if (!sql) {
+    return { message: 'PostgreSQL is not configured.' };
+  }
+
+  const parsedId = CustomerIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return { message: 'Invalid customer.' };
+  }
+
+  const { name, email, image_url } = parsedData.data;
+  try {
+    const existing = await sql`
+      SELECT id FROM customers
+      WHERE email = ${email} AND id <> ${parsedId.data}
+      LIMIT 1
+    `;
+    if (existing.length > 0) {
+      return { message: 'A customer with this email already exists.' };
+    }
+
+    const updated = await sql`
+      UPDATE customers
+      SET name = ${name}, email = ${email}, image_url = ${image_url}
+      WHERE id = ${parsedId.data}
+      RETURNING id
+    `;
+    if (updated.length === 0) {
+      return { message: 'Customer not found.' };
+    }
+  } catch (error) {
+    console.error('Database Error:', error);
+    return { message: 'Database Error: Failed to update customer.' };
+  }
+
+  revalidateCustomerPages();
+  redirect('/dashboard/customers');
+}
+
+export async function deleteCustomer(
+  id: string,
+  _previousState: State,
+): Promise<State> {
+  const parsedId = CustomerIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return { message: 'Invalid customer.' };
+  }
+
+  if (!sql) {
+    return { message: 'PostgreSQL is not configured.' };
+  }
+
+  try {
+    await sql.begin(async (transaction) => {
+      await transaction`DELETE FROM invoices WHERE customer_id = ${parsedId.data}`;
+      await transaction`DELETE FROM customers WHERE id = ${parsedId.data}`;
+    });
+  } catch (error) {
+    console.error('Database Error:', error);
+    return { message: 'Database Error: Failed to delete customer.' };
+  }
+
+  revalidateCustomerPages();
   return { message: '' };
 }
